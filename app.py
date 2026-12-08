@@ -1,10 +1,12 @@
 """
 Web App Streamlit - Calcolatore Automatico FantaCeccotti 2026/2027
 Supporta:
-  1. Caricamento diretto del PDF delle formazioni da fmsReVo (tutte le 5 partite, senza API key)
+  1. Caricamento diretto del PDF delle formazioni da fmsReVo (tutte le partite, senza API key)
   2. Caricamento da screenshot (con Gemini API Key)
+  3. Diretta Giornata live con distinzione automatica tra squadre gia' scese in campo e da giocare
 Avvio: python -m streamlit run app.py
 """
+from datetime import datetime
 import io
 import os
 import re
@@ -44,37 +46,21 @@ DEFAULT_DATA = {
         {"name": "Esposito F", "role": "A", "team": "INT"},
         {"name": "Lang", "role": "A", "team": "NAP"},
     ],
-    "home_bench": [
-        {"name": "Neres D", "role": "A", "team": "NAP"},
-        {"name": "Cancellieri", "role": "A", "team": "LAZ"},
-        {"name": "Ederson", "role": "C", "team": "ATA"},
-        {"name": "Coulibaly L", "role": "C", "team": "LEC"},
-        {"name": "Kaiki", "role": "D", "team": "COM"},
-        {"name": "Lucumi", "role": "D", "team": "JUV"},
-        {"name": "Gollini", "role": "P", "team": "ROM"},
-    ],
+    "home_bench": [],
     "away_starters": [
-        {"name": "Butez J", "role": "P", "team": "COM"},
-        {"name": "Hermoso M", "role": "D", "team": "ROM"},
-        {"name": "Palma", "role": "D", "team": "UDI"},
+        {"name": "Butez", "role": "P", "team": "COM"},
+        {"name": "Coco", "role": "D", "team": "TOR"},
         {"name": "Pavlovic", "role": "D", "team": "MIL"},
         {"name": "Theate", "role": "D", "team": "BOL"},
         {"name": "Cristante", "role": "C", "team": "ROM"},
         {"name": "Da Cunha", "role": "C", "team": "COM"},
-        {"name": "Rabiot", "role": "C", "team": "MIL"},
-        {"name": "Moreira", "role": "C", "team": "MIL"},
-        {"name": "Ghedjemis F", "role": "A", "team": "FRO"},
+        {"name": "Rabiot", "role": "C", "team": "JUV"},
+        {"name": "Moreira", "role": "C", "team": "GEN"},
+        {"name": "Ghedjemis", "role": "A", "team": "FRO"},
         {"name": "Thuram", "role": "A", "team": "INT"},
+        {"name": "Diao", "role": "A", "team": "COM"},
     ],
-    "away_bench": [
-        {"name": "Sanchez", "role": "P", "team": "COM"},
-        {"name": "Coco S", "role": "D", "team": "TOR"},
-        {"name": "Rrahmani", "role": "D", "team": "NAP"},
-        {"name": "Vlasic", "role": "C", "team": "TOR"},
-        {"name": "Pobega", "role": "C", "team": "BOL"},
-        {"name": "Cambiaghi", "role": "A", "team": "BOL"},
-        {"name": "Njie", "role": "A", "team": "FIO"},
-    ],
+    "away_bench": [],
 }
 
 
@@ -219,6 +205,8 @@ if "selected_match_label" not in st.session_state:
     st.session_state.selected_match_label = None
 if "editor_version" not in st.session_state:
     st.session_state.editor_version = 0
+if "last_live_update" not in st.session_state:
+    st.session_state.last_live_update = None
 
 with st.sidebar:
     st.header("1. Carica Formazioni")
@@ -297,6 +285,7 @@ with st.sidebar:
             try:
                 with st.spinner("Scaricamento voti..."):
                     st.session_state.votes_db = fetch_fantapiu3_votes(url)
+                    st.session_state.last_live_update = datetime.now().strftime("%H:%M:%S")
                     st.session_state.editor_version += 1
                 if len(st.session_state.votes_db) == 0:
                     st.warning("0 giocatori trovati. Prova la scheda 'File HTML/CSV'.")
@@ -318,6 +307,7 @@ with st.sidebar:
                     st.session_state.votes_db = parse_fantapiu3_html(raw_bytes.decode("utf-8", errors="replace"))
                 else:
                     st.session_state.votes_db = parse_fantapiu3_csv(raw_bytes)
+                st.session_state.last_live_update = datetime.now().strftime("%H:%M:%S")
                 st.session_state.editor_version += 1
                 st.success(f"Caricati {len(st.session_state.votes_db)} giocatori!")
             except Exception as e:
@@ -327,6 +317,7 @@ with st.sidebar:
         pasted_txt = st.text_area("Incolla qui i voti copiati dal sito (Ctrl+C / Ctrl+V)", height=120)
         if st.button("Importa voti incollati"):
             st.session_state.votes_db = parse_pasted_text(pasted_txt)
+            st.session_state.last_live_update = datetime.now().strftime("%H:%M:%S")
             st.session_state.editor_version += 1
             st.success(f"Caricati {len(st.session_state.votes_db)} giocatori!")
 
@@ -334,7 +325,6 @@ with st.sidebar:
     st.header("3. Opzioni")
     campo_neutro = st.checkbox("Campo neutro (senza +2 casa)", value=False)
     default_six = st.checkbox("6 d'ufficio ai giocatori non trovati (live)", value=False)
-
 
 
 # Mappa nomi tra fmsReVo (PDF/screenshot) e Fantapiu3.
@@ -348,7 +338,7 @@ PLAYER_NAME_ALIASES = {
     "couto y": "Yan Couto",
     "zambo anguissa a": "Anguissa",
     "leite d": "Diogo Leite",
-  "mangas r": "Chaby Mangas",
+    "mangas r": "Chaby Mangas",
 }
 
 
@@ -359,11 +349,33 @@ def _resolve_vote_lookup_name(name: str) -> str:
     return PLAYER_NAME_ALIASES.get(norm, name)
 
 
-def build_editor_df(players_list, votes_db, default_six_flag):
+def _get_teams_with_votes(pdf_matches, votes_db) -> set:
+    """Restituisce le sigle delle squadre di Serie A che hanno gia' almeno un voto (o S.V.)."""
+    played_teams = set()
+    if not votes_db:
+        return played_teams
+    for m in pdf_matches:
+        for group_key in ("home_starters", "home_bench", "away_starters", "away_bench"):
+            for p in m.get(group_key, []):
+                team = (p.get("team") or "").strip().upper()
+                if not team or team in played_teams:
+                    continue
+                lookup_name = _resolve_vote_lookup_name(p["name"])
+                perf = match_player_vote(lookup_name, p["role"], votes_db, default_six_if_missing=False)
+                if perf.voto is not None or perf.sv:
+                    played_teams.add(team)
+    return played_teams
+
+
+def build_editor_df(players_list, votes_db, default_six_flag, played_teams=None):
     rows = []
     for p in players_list:
         lookup_name = _resolve_vote_lookup_name(p["name"])
-        perf = match_player_vote(lookup_name, p["role"], votes_db, default_six_if_missing=default_six_flag)
+        team = (p.get("team") or "").strip().upper()
+        use_six = default_six_flag
+        if use_six and played_teams is not None and team in played_teams:
+            use_six = False
+        perf = match_player_vote(lookup_name, p["role"], votes_db, default_six_if_missing=use_six)
         rows.append({
             "Giocatore": p["name"],
             "Ruolo": p["role"],
@@ -425,12 +437,6 @@ def active_players_to_df(players):
     return pd.DataFrame(rows)
 
 
-from datetime import datetime
-
-if "last_live_update" not in st.session_state:
-    st.session_state.last_live_update = None
-
-
 def _count_played(players_list, votes_db):
     """Conta quanti titolari hanno gia' un voto reale (o S.V.) su Fantapiu3."""
     df_real = build_editor_df(players_list, votes_db, False)
@@ -479,10 +485,12 @@ with tab_live:
             wa_lines.append(f"_Aggiornamento ore {st.session_state.last_live_update}_")
         wa_lines.append("")
 
+        played_teams = _get_teams_with_votes(st.session_state.pdf_matches, st.session_state.votes_db)
+
         for m in st.session_state.pdf_matches:
-            df_hs = build_editor_df(m["home_starters"], st.session_state.votes_db, live_six)
+            df_hs = build_editor_df(m["home_starters"], st.session_state.votes_db, live_six, played_teams=played_teams)
             df_hb = build_editor_df(m["home_bench"], st.session_state.votes_db, False)
-            df_as = build_editor_df(m["away_starters"], st.session_state.votes_db, live_six)
+            df_as = build_editor_df(m["away_starters"], st.session_state.votes_db, live_six, played_teams=played_teams)
             df_ab = build_editor_df(m["away_bench"], st.session_state.votes_db, False)
 
             h_team = TeamLineup(m["home_name"], df_to_performances(df_hs), df_to_performances(df_hb))
