@@ -344,6 +344,10 @@ PLAYER_NAME_ALIASES = {
     "paz": "Nico Paz",
     "ramon j": "Jacobo R",
     "ramon": "Jacobo R",
+    "goncalves p": "Pedro Goncalves",
+    "couto y": "Yan Couto",
+    "zambo anguissa a": "Anguissa",
+    "leite d": "Diogo Leite",
 }
 
 
