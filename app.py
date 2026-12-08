@@ -348,6 +348,7 @@ PLAYER_NAME_ALIASES = {
     "couto y": "Yan Couto",
     "zambo anguissa a": "Anguissa",
     "leite d": "Diogo Leite",
+  "mangas r": "Chaby Mangas",
 }
 
 
