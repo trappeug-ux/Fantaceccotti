@@ -425,95 +425,189 @@ def active_players_to_df(players):
     return pd.DataFrame(rows)
 
 
-md = st.session_state.match_data
-ed_v = st.session_state.editor_version
-col1, col2 = st.columns(2)
+from datetime import datetime
 
-with col1:
-    st.subheader(f"🏠 {md['home_name']} (Titolari)")
-    df_h_start = st.data_editor(
-        build_editor_df(md["home_starters"], st.session_state.votes_db, default_six),
-        key=f"h_start_{ed_v}",
-        use_container_width=True,
-    )
-    with st.expander("Panchina Casa"):
-        df_h_bench = st.data_editor(
-            build_editor_df(md["home_bench"], st.session_state.votes_db, False),
-            key=f"h_bench_{ed_v}",
+if "last_live_update" not in st.session_state:
+    st.session_state.last_live_update = None
+
+
+def _count_played(players_list, votes_db):
+    """Conta quanti titolari hanno gia' un voto reale (o S.V.) su Fantapiu3."""
+    df_real = build_editor_df(players_list, votes_db, False)
+    played = 0
+    for _, r in df_real.iterrows():
+        if not pd.isna(r["Voto"]) or bool(r["S.V."]):
+            played += 1
+    return played
+
+
+tab_live, tab_detail = st.tabs(["🔴 Diretta Giornata", "🧮 Dettaglio & Modifica Partita"])
+
+with tab_live:
+    if not st.session_state.pdf_matches:
+        st.info("Carica il PDF delle formazioni dalla barra laterale (icona **>>** in alto a sinistra da telefono) per vedere tutte le partite in diretta.")
+    else:
+        c_btn, c_opt = st.columns([1, 2])
+        with c_btn:
+            if st.button("🔄 Aggiorna Voti Live", type="primary", use_container_width=True):
+                try:
+                    with st.spinner("Scaricamento voti live da Fantapiu3..."):
+                        st.session_state.votes_db = fetch_fantapiu3_votes(url)
+                        st.session_state.last_live_update = datetime.now().strftime("%H:%M:%S")
+                        st.session_state.editor_version += 1
+                    if len(st.session_state.votes_db) == 0:
+                        st.warning("0 giocatori trovati su Fantapiu3. Verifica l'URL nella barra laterale.")
+                    else:
+                        st.rerun()
+                except Exception as e:
+                    st.error(f"Errore aggiornamento live: {e}")
+        with c_opt:
+            live_six = st.checkbox(
+                "6 politico live a chi deve ancora scendere in campo",
+                value=True,
+                key="live_six_toggle",
+            )
+
+        if st.session_state.votes_db:
+            ts = st.session_state.last_live_update or "caricati"
+            st.caption(f"Ultimo aggiornamento voti: **{ts}** • Giocatori in archivio: **{len(st.session_state.votes_db)}**")
+        else:
+            st.warning("Nessun voto ancora caricato. Premi **Aggiorna Voti Live** qui sopra.")
+
+        wa_lines = ["⚽ *DIRETTA FANTACECCOTTI*"]
+        if st.session_state.last_live_update:
+            wa_lines.append(f"_Aggiornamento ore {st.session_state.last_live_update}_")
+        wa_lines.append("")
+
+        for m in st.session_state.pdf_matches:
+            df_hs = build_editor_df(m["home_starters"], st.session_state.votes_db, live_six)
+            df_hb = build_editor_df(m["home_bench"], st.session_state.votes_db, False)
+            df_as = build_editor_df(m["away_starters"], st.session_state.votes_db, live_six)
+            df_ab = build_editor_df(m["away_bench"], st.session_state.votes_db, False)
+
+            h_team = TeamLineup(m["home_name"], df_to_performances(df_hs), df_to_performances(df_hb))
+            a_team = TeamLineup(m["away_name"], df_to_performances(df_as), df_to_performances(df_ab))
+            res = calculate_match(h_team, a_team, campo_neutro=campo_neutro)
+
+            h_played = _count_played(m["home_starters"], st.session_state.votes_db)
+            a_played = _count_played(m["away_starters"], st.session_state.votes_db)
+
+            wa_lines.append(
+                f"• *{res['home_name']}* {res['goals_home']}-{res['goals_away']} *{res['away_name']}* "
+                f"({res['home']['totale']:.2f} vs {res['away']['totale']:.2f})"
+            )
+
+            with st.container(border=True):
+                st.markdown(
+                    f"### {res['home_name']}  **{res['goals_home']} - {res['goals_away']}**  {res['away_name']}"
+                )
+                st.caption(
+                    f"🏠 **{res['home']['totale']:.2f}** pt ({h_played}/11 giocati)  •  "
+                    f"✈️ **{res['away']['totale']:.2f}** pt ({a_played}/11 giocati)  •  "
+                    f"{res['score_note']}"
+                )
+                with st.expander("📋 Vedi tabellino live"):
+                    lc1, lc2 = st.columns(2)
+                    with lc1:
+                        st.markdown(f"**🏠 {res['home_name']}**")
+                        st.dataframe(active_players_to_df(res["home"]["players"]), use_container_width=True, hide_index=True)
+                    with lc2:
+                        st.markdown(f"**✈️ {res['away_name']}**")
+                        st.dataframe(active_players_to_df(res["away"]["players"]), use_container_width=True, hide_index=True)
+
+        with st.expander("📲 Copia risultati per WhatsApp"):
+            st.code("\n".join(wa_lines), language=None)
+
+with tab_detail:
+    md = st.session_state.match_data
+    ed_v = st.session_state.editor_version
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.subheader(f"🏠 {md['home_name']} (Titolari)")
+        df_h_start = st.data_editor(
+            build_editor_df(md["home_starters"], st.session_state.votes_db, default_six),
+            key=f"h_start_{ed_v}",
             use_container_width=True,
         )
+        with st.expander("Panchina Casa"):
+            df_h_bench = st.data_editor(
+                build_editor_df(md["home_bench"], st.session_state.votes_db, False),
+                key=f"h_bench_{ed_v}",
+                use_container_width=True,
+            )
 
-with col2:
-    st.subheader(f"✈️ {md['away_name']} (Titolari)")
-    df_a_start = st.data_editor(
-        build_editor_df(md["away_starters"], st.session_state.votes_db, default_six),
-        key=f"a_start_{ed_v}",
-        use_container_width=True,
-    )
-    with st.expander("Panchina Trasferta"):
-        df_a_bench = st.data_editor(
-            build_editor_df(md["away_bench"], st.session_state.votes_db, False),
-            key=f"a_bench_{ed_v}",
+    with col2:
+        st.subheader(f"✈️ {md['away_name']} (Titolari)")
+        df_a_start = st.data_editor(
+            build_editor_df(md["away_starters"], st.session_state.votes_db, default_six),
+            key=f"a_start_{ed_v}",
             use_container_width=True,
         )
+        with st.expander("Panchina Trasferta"):
+            df_a_bench = st.data_editor(
+                build_editor_df(md["away_bench"], st.session_state.votes_db, False),
+                key=f"a_bench_{ed_v}",
+                use_container_width=True,
+            )
 
-if st.button("🧮 Calcola Risultato Finale", type="primary", use_container_width=True):
-    home_team = TeamLineup(md["home_name"], df_to_performances(df_h_start), df_to_performances(df_h_bench))
-    away_team = TeamLineup(md["away_name"], df_to_performances(df_a_start), df_to_performances(df_a_bench))
+    if st.button("🧮 Calcola Risultato Finale", type="primary", use_container_width=True):
+        home_team = TeamLineup(md["home_name"], df_to_performances(df_h_start), df_to_performances(df_h_bench))
+        away_team = TeamLineup(md["away_name"], df_to_performances(df_a_start), df_to_performances(df_a_bench))
 
-    res = calculate_match(home_team, away_team, campo_neutro=campo_neutro)
+        res = calculate_match(home_team, away_team, campo_neutro=campo_neutro)
 
-    st.success(
-        f"### {res['home_name']}  **{res['goals_home']} - {res['goals_away']}**  {res['away_name']}  "
-        f"({res['home']['totale']:.2f} vs {res['away']['totale']:.2f})"
-    )
-    st.caption(f"Regola applicata: {res['score_note']}")
+        st.success(
+            f"### {res['home_name']}  **{res['goals_home']} - {res['goals_away']}**  {res['away_name']}  "
+            f"({res['home']['totale']:.2f} vs {res['away']['totale']:.2f})"
+        )
+        st.caption(f"Regola applicata: {res['score_note']}")
 
-    st.subheader("📋 Formazioni definitive scese in campo")
-    f_col1, f_col2 = st.columns(2)
-    with f_col1:
-        st.markdown(f"**🏠 {res['home_name']}**")
-        st.dataframe(active_players_to_df(res["home"]["players"]), use_container_width=True, hide_index=True)
-    with f_col2:
-        st.markdown(f"**✈️ {res['away_name']}**")
-        st.dataframe(active_players_to_df(res["away"]["players"]), use_container_width=True, hide_index=True)
+        st.subheader("📋 Formazioni definitive scese in campo")
+        f_col1, f_col2 = st.columns(2)
+        with f_col1:
+            st.markdown(f"**🏠 {res['home_name']}**")
+            st.dataframe(active_players_to_df(res["home"]["players"]), use_container_width=True, hide_index=True)
+        with f_col2:
+            st.markdown(f"**✈️ {res['away_name']}**")
+            st.dataframe(active_players_to_df(res["away"]["players"]), use_container_width=True, hide_index=True)
 
-    st.subheader("📊 Riepilogo Punteggi e Modificatori")
-    summary_df = pd.DataFrame({
-        "Voce": [
-            "Totale Base",
-            "Mod. Portiere",
-            "Mod. Difesa (ricevuto dall'avv.)",
-            "Mod. Centrocampo",
-            "Mod. Attacco",
-            "Fattore Campo",
-            "TOTALE FINALE",
-        ],
-        res["home_name"]: [
-            f"{res['home']['base']:.2f}",
-            f"{res['home']['mod_portiere']:+.2f}",
-            f"{res['home']['mod_difesa_ricevuto']:+.2f}",
-            f"{res['home']['mod_centrocampo']:+.2f}",
-            f"{res['home']['mod_attacco']:+.2f}",
-            f"{res['home']['fattore_campo']:+.2f}",
-            f"{res['home']['totale']:.2f}",
-        ],
-        res["away_name"]: [
-            f"{res['away']['base']:.2f}",
-            f"{res['away']['mod_portiere']:+.2f}",
-            f"{res['away']['mod_difesa_ricevuto']:+.2f}",
-            f"{res['away']['mod_centrocampo']:+.2f}",
-            f"{res['away']['mod_attacco']:+.2f}",
-            f"{res['away']['fattore_campo']:+.2f}",
-            f"{res['away']['totale']:.2f}",
-        ],
-    })
-    st.table(summary_df)
+        st.subheader("📊 Riepilogo Punteggi e Modificatori")
+        summary_df = pd.DataFrame({
+            "Voce": [
+                "Totale Base",
+                "Mod. Portiere",
+                "Mod. Difesa (ricevuto dall'avv.)",
+                "Mod. Centrocampo",
+                "Mod. Attacco",
+                "Fattore Campo",
+                "TOTALE FINALE",
+            ],
+            res["home_name"]: [
+                f"{res['home']['base']:.2f}",
+                f"{res['home']['mod_portiere']:+.2f}",
+                f"{res['home']['mod_difesa_ricevuto']:+.2f}",
+                f"{res['home']['mod_centrocampo']:+.2f}",
+                f"{res['home']['mod_attacco']:+.2f}",
+                f"{res['home']['fattore_campo']:+.2f}",
+                f"{res['home']['totale']:.2f}",
+            ],
+            res["away_name"]: [
+                f"{res['away']['base']:.2f}",
+                f"{res['away']['mod_portiere']:+.2f}",
+                f"{res['away']['mod_difesa_ricevuto']:+.2f}",
+                f"{res['away']['mod_centrocampo']:+.2f}",
+                f"{res['away']['mod_attacco']:+.2f}",
+                f"{res['away']['fattore_campo']:+.2f}",
+                f"{res['away']['totale']:.2f}",
+            ],
+        })
+        st.table(summary_df)
 
-    c1, c2 = st.columns(2)
-    with c1:
-        if res["home"]["logs"]:
-            st.info("**Sostituzioni Casa:**\n" + "\n".join(f"- {x}" for x in res["home"]["logs"]))
-    with c2:
-        if res["away"]["logs"]:
-            st.info("**Sostituzioni Trasferta:**\n" + "\n".join(f"- {x}" for x in res["away"]["logs"]))
+        c1, c2 = st.columns(2)
+        with c1:
+            if res["home"]["logs"]:
+                st.info("**Sostituzioni Casa:**\n" + "\n".join(f"- {x}" for x in res["home"]["logs"]))
+        with c2:
+            if res["away"]["logs"]:
+                st.info("**Sostituzioni Trasferta:**\n" + "\n".join(f"- {x}" for x in res["away"]["logs"]))
