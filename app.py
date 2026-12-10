@@ -4,9 +4,11 @@ Supporta:
   1. Caricamento diretto del PDF delle formazioni da fmsReVo (tutte le partite, senza API key)
   2. Caricamento da screenshot (con Gemini API Key)
   3. Diretta Giornata live con distinzione automatica tra squadre gia' scese in campo e da giocare
+  4. Interfaccia grafica Stile Gazzetta / Fantacalcio ottimizzata per mobile e desktop
 Avvio: python -m streamlit run app.py
 """
 from datetime import datetime
+import html
 import io
 import os
 import re
@@ -27,8 +29,454 @@ try:
 except Exception:
     parse_lineup_screenshot = None
 
-st.set_page_config(page_title="FantaCeccotti Calculator", page_icon="⚽", layout="wide")
-st.title("⚽ Calcolatore Automatico FantaCeccotti 2026/2027")
+st.set_page_config(
+    page_title="FantaCeccotti Live 2026/2027",
+    page_icon="⚽",
+    layout="wide",
+    initial_sidebar_state="auto",
+)
+
+# ==============================================================================
+# STILE GAZZETTA / FANTACALCIO (CSS PERSONALIZZATO)
+# ==============================================================================
+CUSTOM_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+:root {
+    --gz-pink: #E91E63;
+    --gz-pink-soft: #FCE4EC;
+    --fc-navy: #0F2342;
+    --fc-green: #00A651;
+    --fc-green-soft: #E8F8EF;
+    --fc-red: #D32F2F;
+    --fc-red-soft: #FFEBEE;
+    --fc-bg: #F4F6F9;
+    --fc-card: #FFFFFF;
+    --fc-border: #E2E8F0;
+    --fc-muted: #64748B;
+}
+
+html, body, [class*="css"] {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Sfondo generale pulito con leggero tocco sportivo */
+.stApp {
+    background-color: var(--fc-bg);
+}
+
+/* Riduce padding superiore per mobile e desktop */
+.block-container {
+    padding-top: 1.2rem !important;
+    padding-bottom: 2.5rem !important;
+    max-width: 1180px;
+}
+
+/* Sidebar pulita */
+section[data-testid="stSidebar"] {
+    background-color: #FFFFFF;
+    border-right: 1px solid var(--fc-border);
+}
+
+/* Banner intestazione stile Gazzetta/Fantacalcio */
+.fc-header {
+    background: linear-gradient(135deg, #0F2342 0%, #1B3B6F 100%);
+    border-top: 5px solid var(--gz-pink);
+    border-radius: 14px;
+    padding: 18px 22px;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+    box-shadow: 0 6px 18px rgba(15, 35, 66, 0.14);
+}
+.fc-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.fc-header-title {
+    font-size: 1.45rem;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin: 0;
+    color: #FFFFFF;
+}
+.fc-header-sub {
+    font-size: 0.82rem;
+    color: #CBD5E1;
+    font-weight: 500;
+    margin-top: 2px;
+}
+.fc-live-pill {
+    background-color: var(--gz-pink);
+    color: #FFFFFF;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 5px 11px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    box-shadow: 0 2px 8px rgba(233, 30, 99, 0.35);
+}
+
+/* Tabs in stile sportivo */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 8px;
+    background-color: #FFFFFF;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--fc-border);
+    margin-bottom: 14px;
+}
+.stTabs [data-baseweb="tab"] {
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-weight: 700;
+    color: var(--fc-navy);
+    background-color: transparent;
+}
+.stTabs [aria-selected="true"] {
+    background-color: var(--gz-pink-soft) !important;
+    color: var(--gz-pink) !important;
+}
+.stTabs [data-baseweb="tab-highlight"] {
+    display: none;
+}
+
+/* Pulsanti primari in verde Fantacalcio */
+div.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #00A651 0%, #008A43 100%) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 10px !important;
+    font-weight: 700 !important;
+    padding: 0.55rem 1.1rem !important;
+    box-shadow: 0 4px 12px rgba(0, 166, 81, 0.25) !important;
+    transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+div.stButton > button[kind="primary"]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(0, 166, 81, 0.32) !important;
+}
+
+/* Info bar aggiornamento live */
+.fc-status-bar {
+    background-color: #FFFFFF;
+    border: 1px solid var(--fc-border);
+    border-left: 4px solid var(--gz-pink);
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-size: 0.84rem;
+    color: #334155;
+    margin: 8px 0 14px 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+}
+
+/* Card Partita stile Tabellone TV */
+.fc-match-card {
+    background-color: var(--fc-card);
+    border: 1px solid var(--fc-border);
+    border-top: 3px solid var(--fc-navy);
+    border-radius: 14px;
+    padding: 16px 18px 14px 18px;
+    margin-bottom: 8px;
+    box-shadow: 0 3px 10px rgba(15, 35, 66, 0.05);
+}
+.fc-match-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+}
+.fc-team-home {
+    text-align: right;
+}
+.fc-team-away {
+    text-align: left;
+}
+.fc-team-name {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--fc-navy);
+    line-height: 1.2;
+}
+.fc-team-pts {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #334155;
+    background: #F1F5F9;
+    padding: 2px 9px;
+    border-radius: 999px;
+}
+.fc-score-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.fc-score-pill {
+    background: linear-gradient(135deg, #0F2342 0%, #1E3A6D 100%);
+    color: #FFFFFF;
+    font-size: 1.45rem;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    padding: 6px 18px;
+    border-radius: 12px;
+    border-bottom: 3px solid var(--gz-pink);
+    min-width: 86px;
+    text-align: center;
+}
+.fc-rule-tag {
+    font-size: 0.70rem;
+    color: var(--fc-muted);
+    margin-top: 5px;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* Barra avanzamento giocati */
+.fc-progress-row {
+    display: grid;
+    grid-template-columns: 1fr 20px 1fr;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed #E2E8F0;
+}
+.fc-prog-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.fc-prog-wrap.home {
+    flex-direction: row-reverse;
+}
+.fc-prog-track {
+    flex: 1;
+    height: 7px;
+    background-color: #E2E8F0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+.fc-prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00A651, #10B981);
+    border-radius: 999px;
+}
+.fc-prog-wrap.home .fc-prog-fill {
+    margin-left: auto;
+}
+.fc-prog-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--fc-muted);
+    white-space: nowrap;
+}
+
+/* Tabellino Pagelle stile Gazzetta / Fantacalcio */
+.fc-table-wrap {
+    background: #FFFFFF;
+    border: 1px solid var(--fc-border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+}
+.fc-table-hdr {
+    background: #0F2342;
+    color: #FFFFFF;
+    font-size: 0.86rem;
+    font-weight: 800;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.fc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+}
+.fc-table th {
+    background: #F8FAFC;
+    color: var(--fc-muted);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 700;
+    padding: 7px 8px;
+    text-align: left;
+    border-bottom: 1px solid var(--fc-border);
+}
+.fc-table th.num, .fc-table td.num {
+    text-align: center;
+}
+.fc-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid #F1F5F9;
+    color: #1E293B;
+    vertical-align: middle;
+}
+.fc-table tr:last-child td {
+    border-bottom: none;
+}
+.fc-table tr:nth-child(even) td {
+    background-color: #FAFBFC;
+}
+
+/* Badge Ruoli Fantacalcio */
+.fc-role {
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 0.74rem;
+    color: #FFFFFF;
+}
+.fc-role-P { background-color: #F59E0B; }
+.fc-role-D { background-color: #10B981; }
+.fc-role-C { background-color: #2563EB; }
+.fc-role-A { background-color: #EF4444; }
+
+.fc-player-name {
+    font-weight: 700;
+    color: var(--fc-navy);
+}
+.fc-player-note {
+    display: block;
+    font-size: 0.71rem;
+    color: var(--fc-muted);
+    font-weight: 500;
+    margin-top: 1px;
+}
+
+/* Voti & Bonus colorati */
+.fc-voto-ok { color: #059669; font-weight: 700; }
+.fc-voto-bad { color: #DC2626; font-weight: 700; }
+.fc-voto-na { color: #94A3B8; font-weight: 600; }
+
+.fc-bm-pos {
+    background: var(--fc-green-soft);
+    color: #047857;
+    font-weight: 800;
+    font-size: 0.76rem;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+.fc-bm-neg {
+    background: var(--fc-red-soft);
+    color: #B91C1C;
+    font-weight: 800;
+    font-size: 0.76rem;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+.fc-tot-cell {
+    font-weight: 900;
+    color: var(--fc-navy);
+    font-size: 0.88rem;
+}
+
+/* Tabella Riepilogo Modificatori */
+.fc-summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #FFFFFF;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--fc-border);
+    font-size: 0.88rem;
+}
+.fc-summary-table th {
+    background: #0F2342;
+    color: #FFFFFF;
+    padding: 9px 12px;
+    text-align: left;
+    font-weight: 700;
+}
+.fc-summary-table th.num, .fc-summary-table td.num {
+    text-align: right;
+}
+.fc-summary-table td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #F1F5F9;
+    color: #1E293B;
+}
+.fc-summary-table tr.fc-total-row td {
+    background: var(--gz-pink-soft);
+    color: var(--fc-navy);
+    font-weight: 900;
+    font-size: 0.96rem;
+    border-top: 2px solid var(--gz-pink);
+}
+
+/* Expander più puliti */
+details {
+    background-color: #FFFFFF !important;
+    border: 1px solid var(--fc-border) !important;
+    border-radius: 10px !important;
+}
+
+/* Ottimizzazione smartphone */
+@media (max-width: 640px) {
+    .fc-header {
+        padding: 14px 16px;
+    }
+    .fc-header-title {
+        font-size: 1.18rem;
+    }
+    .fc-match-card {
+        padding: 13px 12px;
+    }
+    .fc-team-name {
+        font-size: 0.92rem;
+    }
+    .fc-score-pill {
+        font-size: 1.18rem;
+        padding: 5px 12px;
+        min-width: 68px;
+    }
+    .fc-table {
+        font-size: 0.78rem;
+    }
+    .fc-table td, .fc-table th {
+        padding: 6px 5px;
+    }
+}
+</style>
+"""
+
+st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+
+st.markdown(
+    """
+    <div class="fc-header">
+        <div class="fc-header-left">
+            <div style="font-size: 1.8rem; line-height: 1;">⚽</div>
+            <div>
+                <div class="fc-header-title">FANTACECCOTTI 2026/2027</div>
+                <div class="fc-header-sub">Diretta Live &amp; Calcolatore Ufficiale della Lega</div>
+            </div>
+        </div>
+        <div class="fc-live-pill">● MATCHDAY LIVE</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 DEFAULT_DATA = {
     "home_name": "Mainagionni FC",
@@ -67,9 +515,7 @@ DEFAULT_DATA = {
 def _clean_player_name(raw_name: str) -> str:
     """Normalizza i nomi del PDF fmsReVo (es. 'Esposito F. P.' -> 'Esposito F')."""
     name = re.sub(r"\s+", " ", raw_name).strip()
-    # Rimuove eventuali colonne di voti residue a fine riga se presenti
     name = re.split(r"\s{2,}|\s+\d+(?:[.,]\d+)?\b", name)[0].strip()
-    # Mantiene al massimo la prima iniziale senza punto (es. 'Akanji M. O.' -> 'Akanji M')
     name = re.sub(r"\s+([A-Za-z])\.(?:\s+[A-Za-z]\.)*$", r" \1", name)
     name = name.replace("'", " ").strip()
     name = re.sub(r"\s+", " ", name)
@@ -87,14 +533,12 @@ def parse_fmsrevo_pdf(pdf_bytes: bytes):
 
     reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
     matches = []
-    # Ruolo (P|D|C|A) con eventuale asterisco (es. C*), sigla squadra (2-4 lettere), nome giocatore
     player_re = re.compile(r"^\s*([PDCA])\*?\s+([A-Z]{2,4})\s+(.+?)\s*$")
 
     for page_idx, page in enumerate(reader.pages):
         text = page.extract_text(extraction_mode="layout") or ""
         lines = text.splitlines()
 
-        # Individua la colonna di separazione tra squadra di casa (sinistra) e trasferta (destra)
         split_idx = None
         for line in lines:
             m_bench = [m.start() for m in re.finditer(r"\bpanchina\b", line, flags=re.IGNORECASE)]
@@ -209,9 +653,9 @@ if "last_live_update" not in st.session_state:
     st.session_state.last_live_update = None
 
 with st.sidebar:
-    st.header("1. Carica Formazioni")
+    st.markdown("### 1. Carica Formazioni")
 
-    tab_pdf, tab_screen = st.tabs(["📄 Da PDF (fmsReVo)", "🖼️ Da Screenshot"])
+    tab_pdf, tab_screen = st.tabs(["📄 Da PDF (fmsReVo)", "🖼️ Screenshot"])
 
     with tab_pdf:
         st.caption("Carica il PDF delle formazioni consegnate da fmsReVo (senza API key).")
@@ -242,7 +686,7 @@ with st.sidebar:
                 else 0
             )
             chosen_label = st.selectbox(
-                "Scegli la partita da calcolare",
+                "Scegli la partita (scheda Dettaglio)",
                 options=labels,
                 index=default_idx,
                 key="pdf_match_selector",
@@ -275,9 +719,9 @@ with st.sidebar:
                     st.error(f"Errore lettura screenshot: {e}")
 
     st.divider()
-    st.header("2. Carica Voti Fantapiu3")
+    st.markdown("### 2. Carica Voti Fantapiu3")
 
-    tab_url, tab_file, tab_paste = st.tabs(["Da URL", "File HTML/CSV", "Incolla testo"])
+    tab_url, tab_file, tab_paste = st.tabs(["Da URL", "File HTML/CSV", "Incolla"])
 
     with tab_url:
         url = st.text_input("URL Fantapiu3", value=FANTAPIU3_URL)
@@ -322,9 +766,9 @@ with st.sidebar:
             st.success(f"Caricati {len(st.session_state.votes_db)} giocatori!")
 
     st.divider()
-    st.header("3. Opzioni")
+    st.markdown("### 3. Opzioni")
     campo_neutro = st.checkbox("Campo neutro (senza +2 casa)", value=False)
-    default_six = st.checkbox("6 d'ufficio ai giocatori non trovati (live)", value=False)
+    default_six = st.checkbox("6 d'ufficio ai giocatori non trovati (Dettaglio)", value=False)
 
 
 # Mappa nomi tra fmsReVo (PDF/screenshot) e Fantapiu3.
@@ -416,27 +860,6 @@ def df_to_performances(df: pd.DataFrame):
     return perfs
 
 
-def active_players_to_df(players):
-    rows = []
-    for p in players:
-        if p.is_riserva_ufficio or p.is_mancante:
-            bm_str = "-"
-            voto_str = "-"
-        else:
-            diff = round(p.totale - p.voto_puro, 2)
-            bm_str = f"{diff:+.1f}" if diff != 0 else "-"
-            voto_str = f"{p.voto_puro:.1f}"
-        rows.append({
-            "Ruolo": p.role,
-            "Giocatore": p.name,
-            "Voto": voto_str,
-            "Bonus/Malus": bm_str,
-            "Totale": f"{p.totale:.1f}",
-            "Note": p.note if p.note else "",
-        })
-    return pd.DataFrame(rows)
-
-
 def _count_played(players_list, votes_db):
     """Conta quanti titolari hanno gia' un voto reale (o S.V.) su Fantapiu3."""
     df_real = build_editor_df(players_list, votes_db, False)
@@ -447,13 +870,164 @@ def _count_played(players_list, votes_db):
     return played
 
 
+# ==============================================================================
+# COMPONENTI GRAFICI HTML (STILE GAZZETTA / FANTACALCIO)
+# ==============================================================================
+def render_match_card_html(res, h_played=None, a_played=None) -> str:
+    h_name = html.escape(str(res["home_name"]))
+    a_name = html.escape(str(res["away_name"]))
+    h_tot = f"{res['home']['totale']:.2f}"
+    a_tot = f"{res['away']['totale']:.2f}"
+    g_h = res["goals_home"]
+    g_a = res["goals_away"]
+    rule = html.escape(str(res["score_note"]))
+
+    progress_html = ""
+    if h_played is not None and a_played is not None:
+        h_pct = min(100, int(round((h_played / 11) * 100)))
+        a_pct = min(100, int(round((a_played / 11) * 100)))
+        progress_html = f"""
+        <div class="fc-progress-row">
+            <div class="fc-prog-wrap home">
+                <span class="fc-prog-label">{h_played}/11 giocati</span>
+                <div class="fc-prog-track"><div class="fc-prog-fill" style="width:{h_pct}%;"></div></div>
+            </div>
+            <div style="text-align:center; font-size:0.7rem; color:#94A3B8; font-weight:700;">⏱</div>
+            <div class="fc-prog-wrap away">
+                <span class="fc-prog-label">{a_played}/11 giocati</span>
+                <div class="fc-prog-track"><div class="fc-prog-fill" style="width:{a_pct}%;"></div></div>
+            </div>
+        </div>
+        """
+
+    return f"""
+    <div class="fc-match-card">
+        <div class="fc-match-grid">
+            <div class="fc-team-home">
+                <div class="fc-team-name">{h_name}</div>
+                <div class="fc-team-pts">🏠 {h_tot} pt</div>
+            </div>
+            <div class="fc-score-box">
+                <div class="fc-score-pill">{g_h} - {g_a}</div>
+                <div class="fc-rule-tag">{rule}</div>
+            </div>
+            <div class="fc-team-away">
+                <div class="fc-team-name">{a_name}</div>
+                <div class="fc-team-pts">✈️ {a_tot} pt</div>
+            </div>
+        </div>
+        {progress_html}
+    </div>
+    """
+
+
+def render_lineup_table_html(team_title: str, total_pts: float, players) -> str:
+    rows_html = []
+    for p in players:
+        role_raw = str(p.role).strip().upper()[:1]
+        role_cls = f"fc-role-{role_raw}" if role_raw in ("P", "D", "C", "A") else "fc-role-C"
+        name_esc = html.escape(str(p.name))
+        note_html = f'<span class="fc-player-note">{html.escape(str(p.note))}</span>' if p.note else ""
+
+        if p.is_riserva_ufficio or p.is_mancante:
+            voto_html = '<span class="fc-voto-na">-</span>'
+            bm_html = '<span class="fc-voto-na">-</span>'
+        else:
+            v_cls = "fc-voto-ok" if p.voto_puro >= 6.0 else "fc-voto-bad"
+            voto_html = f'<span class="{v_cls}">{p.voto_puro:.1f}</span>'
+            diff = round(p.totale - p.voto_puro, 2)
+            if diff > 0:
+                bm_html = f'<span class="fc-bm-pos">{diff:+.1f}</span>'
+            elif diff < 0:
+                bm_html = f'<span class="fc-bm-neg">{diff:+.1f}</span>'
+            else:
+                bm_html = '<span class="fc-voto-na">-</span>'
+
+        tot_html = f'<span class="fc-tot-cell">{p.totale:.1f}</span>'
+
+        rows_html.append(
+            f"""
+            <tr>
+                <td class="num"><span class="fc-role {role_cls}">{html.escape(role_raw)}</span></td>
+                <td><span class="fc-player-name">{name_esc}</span>{note_html}</td>
+                <td class="num">{voto_html}</td>
+                <td class="num">{bm_html}</td>
+                <td class="num">{tot_html}</td>
+            </tr>
+            """
+        )
+
+    return f"""
+    <div class="fc-table-wrap">
+        <div class="fc-table-hdr">
+            <span>{html.escape(team_title)}</span>
+            <span style="color:#FCE4EC;">{total_pts:.2f} pt</span>
+        </div>
+        <table class="fc-table">
+            <thead>
+                <tr>
+                    <th class="num" style="width:36px;">R</th>
+                    <th>Giocatore</th>
+                    <th class="num">Voto</th>
+                    <th class="num">B/M</th>
+                    <th class="num">Tot</th>
+                </tr>
+            </thead>
+            <tbody>
+                {"".join(rows_html)}
+            </tbody>
+        </table>
+    </div>
+    """
+
+
+def render_summary_table_html(res) -> str:
+    h_name = html.escape(str(res["home_name"]))
+    a_name = html.escape(str(res["away_name"]))
+    rows = [
+        ("Totale Base", f"{res['home']['base']:.2f}", f"{res['away']['base']:.2f}", False),
+        ("Mod. Portiere", f"{res['home']['mod_portiere']:+.2f}", f"{res['away']['mod_portiere']:+.2f}", False),
+        ("Mod. Difesa (ricevuto dall'avv.)", f"{res['home']['mod_difesa_ricevuto']:+.2f}", f"{res['away']['mod_difesa_ricevuto']:+.2f}", False),
+        ("Mod. Centrocampo", f"{res['home']['mod_centrocampo']:+.2f}", f"{res['away']['mod_centrocampo']:+.2f}", False),
+        ("Mod. Attacco", f"{res['home']['mod_attacco']:+.2f}", f"{res['away']['mod_attacco']:+.2f}", False),
+        ("Fattore Campo", f"{res['home']['fattore_campo']:+.2f}", f"{res['away']['fattore_campo']:+.2f}", False),
+        ("TOTALE FINALE", f"{res['home']['totale']:.2f}", f"{res['away']['totale']:.2f}", True),
+    ]
+    body = []
+    for label, hv, av, is_tot in rows:
+        cls = ' class="fc-total-row"' if is_tot else ""
+        body.append(
+            f"<tr{cls}><td>{html.escape(label)}</td><td class='num'>{hv}</td><td class='num'>{av}</td></tr>"
+        )
+    return f"""
+    <table class="fc-summary-table">
+        <thead>
+            <tr>
+                <th>Voce</th>
+                <th class="num">🏠 {h_name}</th>
+                <th class="num">✈️ {a_name}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {"".join(body)}
+        </tbody>
+    </table>
+    """
+
+
+# ==============================================================================
+# INTERFACCIA PRINCIPALE A SCHEDE
+# ==============================================================================
 tab_live, tab_detail = st.tabs(["🔴 Diretta Giornata", "🧮 Dettaglio & Modifica Partita"])
 
 with tab_live:
     if not st.session_state.pdf_matches:
-        st.info("Carica il PDF delle formazioni dalla barra laterale (icona **>>** in alto a sinistra da telefono) per vedere tutte le partite in diretta.")
+        st.info(
+            "Carica il PDF delle formazioni dalla barra laterale (icona **>>** in alto a sinistra da telefono) "
+            "per vedere tutte le partite in diretta."
+        )
     else:
-        c_btn, c_opt = st.columns([1, 2])
+        c_btn, c_opt = st.columns([1.2, 2])
         with c_btn:
             if st.button("🔄 Aggiorna Voti Live", type="primary", use_container_width=True):
                 try:
@@ -476,7 +1050,15 @@ with tab_live:
 
         if st.session_state.votes_db:
             ts = st.session_state.last_live_update or "caricati"
-            st.caption(f"Ultimo aggiornamento voti: **{ts}** • Giocatori in archivio: **{len(st.session_state.votes_db)}**")
+            st.markdown(
+                f"""
+                <div class="fc-status-bar">
+                    <span>🕒 Ultimo aggiornamento: <strong>{html.escape(ts)}</strong></span>
+                    <span>📋 Giocatori in archivio: <strong>{len(st.session_state.votes_db)}</strong></span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
         else:
             st.warning("Nessun voto ancora caricato. Premi **Aggiorna Voti Live** qui sopra.")
 
@@ -505,23 +1087,23 @@ with tab_live:
                 f"({res['home']['totale']:.2f} vs {res['away']['totale']:.2f})"
             )
 
-            with st.container(border=True):
-                st.markdown(
-                    f"### {res['home_name']}  **{res['goals_home']} - {res['goals_away']}**  {res['away_name']}"
-                )
-                st.caption(
-                    f"🏠 **{res['home']['totale']:.2f}** pt ({h_played}/11 giocati)  •  "
-                    f"✈️ **{res['away']['totale']:.2f}** pt ({a_played}/11 giocati)  •  "
-                    f"{res['score_note']}"
-                )
-                with st.expander("📋 Vedi tabellino live"):
-                    lc1, lc2 = st.columns(2)
-                    with lc1:
-                        st.markdown(f"**🏠 {res['home_name']}**")
-                        st.dataframe(active_players_to_df(res["home"]["players"]), use_container_width=True, hide_index=True)
-                    with lc2:
-                        st.markdown(f"**✈️ {res['away_name']}**")
-                        st.dataframe(active_players_to_df(res["away"]["players"]), use_container_width=True, hide_index=True)
+            st.markdown(render_match_card_html(res, h_played=h_played, a_played=a_played), unsafe_allow_html=True)
+
+            with st.expander(f"📋 Pagelle & Tabellino live — {res['home_name']} vs {res['away_name']}"):
+                lc1, lc2 = st.columns(2)
+                with lc1:
+                    st.markdown(
+                        render_lineup_table_html(f"🏠 {res['home_name']}", res["home"]["totale"], res["home"]["players"]),
+                        unsafe_allow_html=True,
+                    )
+                with lc2:
+                    st.markdown(
+                        render_lineup_table_html(f"✈️ {res['away_name']}", res["away"]["totale"], res["away"]["players"]),
+                        unsafe_allow_html=True,
+                    )
+                st.markdown(render_summary_table_html(res), unsafe_allow_html=True)
+
+            st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
 
         with st.expander("📲 Copia risultati per WhatsApp"):
             st.code("\n".join(wa_lines), language=None)
@@ -565,52 +1147,23 @@ with tab_detail:
 
         res = calculate_match(home_team, away_team, campo_neutro=campo_neutro)
 
-        st.success(
-            f"### {res['home_name']}  **{res['goals_home']} - {res['goals_away']}**  {res['away_name']}  "
-            f"({res['home']['totale']:.2f} vs {res['away']['totale']:.2f})"
-        )
-        st.caption(f"Regola applicata: {res['score_note']}")
+        st.markdown(render_match_card_html(res), unsafe_allow_html=True)
 
         st.subheader("📋 Formazioni definitive scese in campo")
         f_col1, f_col2 = st.columns(2)
         with f_col1:
-            st.markdown(f"**🏠 {res['home_name']}**")
-            st.dataframe(active_players_to_df(res["home"]["players"]), use_container_width=True, hide_index=True)
+            st.markdown(
+                render_lineup_table_html(f"🏠 {res['home_name']}", res["home"]["totale"], res["home"]["players"]),
+                unsafe_allow_html=True,
+            )
         with f_col2:
-            st.markdown(f"**✈️ {res['away_name']}**")
-            st.dataframe(active_players_to_df(res["away"]["players"]), use_container_width=True, hide_index=True)
+            st.markdown(
+                render_lineup_table_html(f"✈️ {res['away_name']}", res["away"]["totale"], res["away"]["players"]),
+                unsafe_allow_html=True,
+            )
 
         st.subheader("📊 Riepilogo Punteggi e Modificatori")
-        summary_df = pd.DataFrame({
-            "Voce": [
-                "Totale Base",
-                "Mod. Portiere",
-                "Mod. Difesa (ricevuto dall'avv.)",
-                "Mod. Centrocampo",
-                "Mod. Attacco",
-                "Fattore Campo",
-                "TOTALE FINALE",
-            ],
-            res["home_name"]: [
-                f"{res['home']['base']:.2f}",
-                f"{res['home']['mod_portiere']:+.2f}",
-                f"{res['home']['mod_difesa_ricevuto']:+.2f}",
-                f"{res['home']['mod_centrocampo']:+.2f}",
-                f"{res['home']['mod_attacco']:+.2f}",
-                f"{res['home']['fattore_campo']:+.2f}",
-                f"{res['home']['totale']:.2f}",
-            ],
-            res["away_name"]: [
-                f"{res['away']['base']:.2f}",
-                f"{res['away']['mod_portiere']:+.2f}",
-                f"{res['away']['mod_difesa_ricevuto']:+.2f}",
-                f"{res['away']['mod_centrocampo']:+.2f}",
-                f"{res['away']['mod_attacco']:+.2f}",
-                f"{res['away']['fattore_campo']:+.2f}",
-                f"{res['away']['totale']:.2f}",
-            ],
-        })
-        st.table(summary_df)
+        st.markdown(render_summary_table_html(res), unsafe_allow_html=True)
 
         c1, c2 = st.columns(2)
         with c1:
