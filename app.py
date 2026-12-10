@@ -218,6 +218,7 @@ div.stButton > button[kind="primary"]:hover {
     background: #F1F5F9;
     padding: 2px 9px;
     border-radius: 999px;
+    white-space: nowrap;
 }
 .fc-score-box {
     display: flex;
@@ -873,6 +874,10 @@ def _count_played(players_list, votes_db):
 # ==============================================================================
 # COMPONENTI GRAFICI HTML (STILE GAZZETTA / FANTACALCIO)
 # ==============================================================================
+def _compact_html(raw: str) -> str:
+    """Rimuove l'indentazione a inizio riga per evitare che Markdown la tratti come blocco di codice."""
+    return "\n".join(line.strip() for line in raw.splitlines() if line.strip())
+
 def render_match_card_html(res, h_played=None, a_played=None) -> str:
     h_name = html.escape(str(res["home_name"]))
     a_name = html.escape(str(res["away_name"]))
@@ -900,7 +905,7 @@ def render_match_card_html(res, h_played=None, a_played=None) -> str:
         </div>
         """
 
-    return f"""
+    return _compact_html(f"""
     <div class="fc-match-card">
         <div class="fc-match-grid">
             <div class="fc-team-home">
@@ -918,7 +923,7 @@ def render_match_card_html(res, h_played=None, a_played=None) -> str:
         </div>
         {progress_html}
     </div>
-    """
+    """)
 
 
 def render_lineup_table_html(team_title: str, total_pts: float, players) -> str:
@@ -957,7 +962,7 @@ def render_lineup_table_html(team_title: str, total_pts: float, players) -> str:
             """
         )
 
-    return f"""
+    return _compact_html(f"""
     <div class="fc-table-wrap">
         <div class="fc-table-hdr">
             <span>{html.escape(team_title)}</span>
@@ -978,7 +983,7 @@ def render_lineup_table_html(team_title: str, total_pts: float, players) -> str:
             </tbody>
         </table>
     </div>
-    """
+    """)
 
 
 def render_summary_table_html(res) -> str:
@@ -999,7 +1004,7 @@ def render_summary_table_html(res) -> str:
         body.append(
             f"<tr{cls}><td>{html.escape(label)}</td><td class='num'>{hv}</td><td class='num'>{av}</td></tr>"
         )
-    return f"""
+    return _compact_html(f"""
     <table class="fc-summary-table">
         <thead>
             <tr>
@@ -1012,7 +1017,7 @@ def render_summary_table_html(res) -> str:
             {"".join(body)}
         </tbody>
     </table>
-    """
+    """)
 
 
 # ==============================================================================
