@@ -68,7 +68,7 @@ html, body, [class*="css"] {
 
 /* Riduce padding superiore per mobile e desktop */
 .block-container {
-    padding-top: 1.2rem !important;
+    padding-top: 4.2rem !important;
     padding-bottom: 2.5rem !important;
     max-width: 1180px;
 }
@@ -204,19 +204,19 @@ div.stButton > button[kind="primary"]:hover {
     text-align: left;
 }
 .fc-team-name {
-    font-size: 1.08rem;
-    font-weight: 800;
+    font-size: 1.32rem;
+    font-weight: 900;
     color: var(--fc-navy);
-    line-height: 1.2;
+    line-height: 1.18;
 }
 .fc-team-pts {
     display: inline-block;
-    margin-top: 4px;
-    font-size: 0.82rem;
+    margin-top: 6px;
+    font-size: 0.92rem;
     font-weight: 700;
     color: #334155;
     background: #F1F5F9;
-    padding: 2px 9px;
+    padding: 3px 10px;
     border-radius: 999px;
     white-space: nowrap;
 }
@@ -229,13 +229,13 @@ div.stButton > button[kind="primary"]:hover {
 .fc-score-pill {
     background: linear-gradient(135deg, #0F2342 0%, #1E3A6D 100%);
     color: #FFFFFF;
-    font-size: 1.45rem;
+    font-size: 1.85rem;
     font-weight: 900;
     letter-spacing: 0.06em;
-    padding: 6px 18px;
+    padding: 8px 20px;
     border-radius: 12px;
     border-bottom: 3px solid var(--gz-pink);
-    min-width: 86px;
+    min-width: 96px;
     text-align: center;
 }
 .fc-rule-tag {
@@ -444,12 +444,15 @@ details {
         padding: 13px 12px;
     }
     .fc-team-name {
-        font-size: 0.92rem;
+        font-size: 1.12rem;
+    }
+    .fc-team-pts {
+        font-size: 0.85rem;
     }
     .fc-score-pill {
-        font-size: 1.18rem;
-        padding: 5px 12px;
-        min-width: 68px;
+        font-size: 1.55rem;
+        padding: 6px 14px;
+        min-width: 78px;
     }
     .fc-table {
         font-size: 0.78rem;
@@ -458,6 +461,50 @@ details {
         padding: 6px 5px;
     }
 }
+
+/* Mascotte sparse sullo sfondo (Carpa, Pollastro, Cinghiale, Prosciutti, Salsicce, Capocolli, Rose, Gattini) */
+.fc-bg-stickers {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+}
+.fc-sticker {
+    position: fixed;
+    font-size: 2.3rem;
+    opacity: 0.16;
+    user-select: none;
+    filter: drop-shadow(0 2px 4px rgba(15, 35, 66, 0.12));
+    animation: fcFloat 9s ease-in-out infinite;
+}
+@keyframes fcFloat {
+    0%, 100% { transform: translateY(0px) rotate(var(--rot, 0deg)); }
+    50% { transform: translateY(-8px) rotate(calc(var(--rot, 0deg) + 6deg)); }
+}
+.fc-mascot-strip {
+    background: linear-gradient(90deg, #FFF5F8 0%, #FFFFFF 50%, #F0FDF4 100%);
+    border: 1px dashed #F48FB1;
+    border-radius: 10px;
+    padding: 6px 12px;
+    text-align: center;
+    font-size: 1.15rem;
+    letter-spacing: 0.35rem;
+    margin-top: -10px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 6px rgba(15, 35, 66, 0.04);
+}
+@media (max-width: 640px) {
+    .fc-sticker {
+        font-size: 1.7rem;
+        opacity: 0.13;
+    }
+    .fc-mascot-strip {
+        font-size: 0.98rem;
+        letter-spacing: 0.2rem;
+    }
+}
+
 </style>
 """
 
@@ -770,6 +817,7 @@ with st.sidebar:
     st.markdown("### 3. Opzioni")
     campo_neutro = st.checkbox("Campo neutro (senza +2 casa)", value=False)
     default_six = st.checkbox("6 d'ufficio ai giocatori non trovati (Dettaglio)", value=False)
+    show_mascots = st.checkbox("🐗 Mascotte FantaCeccotti sparse", value=True)
 
 
 # Mappa nomi tra fmsReVo (PDF/screenshot) e Fantapiu3.
@@ -1023,6 +1071,30 @@ def render_summary_table_html(res) -> str:
 # ==============================================================================
 # INTERFACCIA PRINCIPALE A SCHEDE
 # ==============================================================================
+
+MASCOTS_HTML = """
+<div class="fc-bg-stickers" aria-hidden="true">
+    <div class="fc-sticker" style="top:11%; left:2%; --rot:-12deg; animation-delay:0s;">🐗</div>
+    <div class="fc-sticker" style="top:16%; right:3%; --rot:14deg; animation-delay:1.2s;">🐟</div>
+    <div class="fc-sticker" style="top:31%; left:1.5%; --rot:8deg; animation-delay:2.4s;">🍖</div>
+    <div class="fc-sticker" style="top:38%; right:2%; --rot:-10deg; animation-delay:0.8s;">🐓</div>
+    <div class="fc-sticker" style="top:52%; left:2.5%; --rot:-15deg; animation-delay:3.1s;">🌹</div>
+    <div class="fc-sticker" style="top:58%; right:2.5%; --rot:12deg; animation-delay:1.8s;">🐱</div>
+    <div class="fc-sticker" style="top:72%; left:2%; --rot:10deg; animation-delay:2.0s;">🌭</div>
+    <div class="fc-sticker" style="top:77%; right:2%; --rot:-8deg; animation-delay:0.5s;">🥩</div>
+    <div class="fc-sticker" style="top:88%; left:4%; --rot:-6deg; animation-delay:3.6s;">🐈</div>
+    <div class="fc-sticker" style="top:90%; right:4%; --rot:15deg; animation-delay:1.5s;">🥓</div>
+    <div class="fc-sticker" style="top:24%; left:48%; --rot:6deg; animation-delay:2.7s; opacity:0.09;">🎏</div>
+    <div class="fc-sticker" style="top:65%; left:49%; --rot:-9deg; animation-delay:4.0s; opacity:0.09;">🌹</div>
+</div>
+<div class="fc-mascot-strip" title="Le mascotte ufficiali della FantaCeccotti">
+    🐟 🐓 🐗 🍖 🌭 🥩 🥓 🌹 🐱
+</div>
+"""
+
+if show_mascots:
+    st.markdown(MASCOTS_HTML, unsafe_allow_html=True)
+
 tab_live, tab_detail = st.tabs(["🔴 Diretta Giornata", "🧮 Dettaglio & Modifica Partita"])
 
 with tab_live:
