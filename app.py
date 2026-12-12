@@ -843,20 +843,32 @@ def _resolve_vote_lookup_name(name: str) -> str:
 
 
 def _get_teams_with_votes(pdf_matches, votes_db) -> set:
-    """Restituisce le sigle delle squadre di Serie A che hanno gia' almeno un voto (o S.V.)."""
-    played_teams = set()
+    """Restituisce le sigle delle squadre di Serie A gia' scese in campo.
+    Richiede almeno 2 giocatori distinti con voto (o tutti se la squadra ha 1 solo giocatore nel PDF)
+    per evitare falsi positivi da omonimie con squadre che hanno gia' giocato.
+    """
     if not votes_db:
-        return played_teams
+        return set()
+    team_players = {}
+    team_voted = {}
     for m in pdf_matches:
         for group_key in ("home_starters", "home_bench", "away_starters", "away_bench"):
             for p in m.get(group_key, []):
                 team = (p.get("team") or "").strip().upper()
-                if not team or team in played_teams:
+                if not team:
                     continue
+                pname = (p.get("name") or "").strip().lower()
+                team_players.setdefault(team, set()).add(pname)
                 lookup_name = _resolve_vote_lookup_name(p["name"])
                 perf = match_player_vote(lookup_name, p["role"], votes_db, default_six_if_missing=False)
                 if perf.voto is not None or perf.sv:
-                    played_teams.add(team)
+                    team_voted.setdefault(team, set()).add(pname)
+    played_teams = set()
+    for team, voted_set in team_voted.items():
+        total_in_pdf = len(team_players.get(team, set()))
+        min_needed = 1 if total_in_pdf <= 1 else 2
+        if len(voted_set) >= min_needed:
+            played_teams.add(team)
     return played_teams
 
 
@@ -1148,9 +1160,9 @@ with tab_live:
 
         for m in st.session_state.pdf_matches:
             df_hs = build_editor_df(m["home_starters"], st.session_state.votes_db, live_six, played_teams=played_teams)
-            df_hb = build_editor_df(m["home_bench"], st.session_state.votes_db, False)
+            df_hb = build_editor_df(m["home_bench"], st.session_state.votes_db, live_six, played_teams=played_teams)
             df_as = build_editor_df(m["away_starters"], st.session_state.votes_db, live_six, played_teams=played_teams)
-            df_ab = build_editor_df(m["away_bench"], st.session_state.votes_db, False)
+            df_ab = build_editor_df(m["away_bench"], st.session_state.votes_db, live_six, played_teams=played_teams)
 
             h_team = TeamLineup(m["home_name"], df_to_performances(df_hs), df_to_performances(df_hb))
             a_team = TeamLineup(m["away_name"], df_to_performances(df_as), df_to_performances(df_ab))
