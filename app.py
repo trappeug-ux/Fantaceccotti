@@ -270,10 +270,11 @@ div.stButton > button[kind="primary"]:hover {
     padding: 16px 18px 14px 18px;
     margin-bottom: 8px;
     box-shadow: 0 3px 10px rgba(15, 35, 66, 0.05);
+    overflow: hidden;
 }
 .fc-match-grid {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 12px;
 }
@@ -342,6 +343,7 @@ div.stButton > button[kind="primary"]:hover {
     border-bottom: 3px solid var(--gz-pink);
     min-width: 96px;
     text-align: center;
+    white-space: nowrap;
 }
 .fc-rule-tag {
     font-size: 0.70rem;
@@ -546,25 +548,60 @@ details {
         font-size: 1.18rem;
     }
     .fc-match-card {
-        padding: 13px 12px;
+        padding: 12px 10px;
     }
-    .fc-team-home, .fc-team-away {
-        gap: 7px;
+    .fc-match-grid {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        gap: 6px;
+        align-items: center;
+    }
+    .fc-team-home {
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        text-align: center;
+        gap: 5px;
+        min-width: 0;
+    }
+    .fc-team-away {
+        flex-direction: column-reverse;
+        align-items: center;
+        justify-content: flex-start;
+        text-align: center;
+        gap: 5px;
+        min-width: 0;
+    }
+    .fc-team-home .fc-team-info,
+    .fc-team-away .fc-team-info {
+        align-items: center;
+        width: 100%;
+        min-width: 0;
     }
     .fc-team-logo {
-        width: 40px;
-        height: 40px;
+        width: 48px;
+        height: 48px;
     }
     .fc-team-name {
-        font-size: 1.02rem;
+        font-size: 0.94rem;
+        line-height: 1.15;
+        word-break: break-word;
     }
     .fc-team-pts {
-        font-size: 0.85rem;
+        font-size: 0.76rem;
+        padding: 2px 7px;
+        margin-top: 3px;
     }
     .fc-score-pill {
-        font-size: 1.55rem;
-        padding: 6px 14px;
-        min-width: 78px;
+        font-size: 1.35rem;
+        padding: 6px 12px;
+        min-width: 68px;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+    }
+    .fc-rule-tag {
+        font-size: 0.64rem;
+        max-width: 88px;
+        line-height: 1.2;
     }
     .fc-table {
         font-size: 0.78rem;
