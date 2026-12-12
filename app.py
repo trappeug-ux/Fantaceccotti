@@ -51,7 +51,7 @@ CUSTOM_CSS = """
     --fc-green-soft: #E8F8EF;
     --fc-red: #D32F2F;
     --fc-red-soft: #FFEBEE;
-    --fc-bg: #F4F6F9;
+    --fc-bg: #FCEAF0;
     --fc-card: #FFFFFF;
     --fc-border: #E2E8F0;
     --fc-muted: #64748B;
@@ -61,9 +61,12 @@ html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* Sfondo generale pulito con leggero tocco sportivo */
+/* Sfondo generale Rosa Gazzetta chiarissimo */
 .stApp {
     background-color: var(--fc-bg);
+}
+header[data-testid="stHeader"] {
+    background-color: rgba(252, 234, 240, 0.92) !important;
 }
 
 /* Riduce padding superiore per mobile e desktop */
@@ -73,10 +76,87 @@ html, body, [class*="css"] {
     max-width: 1180px;
 }
 
-/* Sidebar pulita */
+/* Sidebar Blu Notte scuro (Stile Gazzetta Vera) */
 section[data-testid="stSidebar"] {
-    background-color: #FFFFFF;
-    border-right: 1px solid var(--fc-border);
+    background: linear-gradient(180deg, #0F2342 0%, #162E54 100%) !important;
+    border-right: 3px solid var(--gz-pink) !important;
+}
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3,
+section[data-testid="stSidebar"] h4,
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] .stMarkdown,
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {
+    color: #F8FAFC !important;
+}
+section[data-testid="stSidebar"] small,
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+    color: #CBD5E1 !important;
+}
+section[data-testid="stSidebar"] hr {
+    border-color: rgba(255, 255, 255, 0.16) !important;
+}
+/* Tabs dentro la sidebar scura */
+section[data-testid="stSidebar"] .stTabs [data-baseweb="tab-list"] {
+    background-color: #172F57 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    padding: 4px !important;
+}
+section[data-testid="stSidebar"] .stTabs [data-baseweb="tab"] {
+    color: #CBD5E1 !important;
+    font-size: 0.80rem !important;
+    padding: 6px 10px !important;
+}
+section[data-testid="stSidebar"] .stTabs [aria-selected="true"] {
+    background-color: var(--gz-pink) !important;
+    color: #FFFFFF !important;
+}
+/* Campi input, textarea e selectbox nella sidebar (sfondo bianco e testo blu notte ben leggibile) */
+section[data-testid="stSidebar"] input,
+section[data-testid="stSidebar"] textarea {
+    background-color: #FFFFFF !important;
+    color: #0F2342 !important;
+    border-radius: 8px !important;
+}
+section[data-testid="stSidebar"] div[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #0F2342 !important;
+    border-radius: 8px !important;
+}
+section[data-testid="stSidebar"] div[data-baseweb="select"] span,
+section[data-testid="stSidebar"] div[data-baseweb="select"] div {
+    color: #0F2342 !important;
+}
+/* File uploader dentro la sidebar scura */
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {
+    background-color: #18315A !important;
+    border: 1px dashed #F48FB1 !important;
+    border-radius: 10px !important;
+    color: #F8FAFC !important;
+}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] small,
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] span,
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] div {
+    color: #E2E8F0 !important;
+}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] button {
+    background-color: var(--gz-pink) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    font-weight: 700 !important;
+}
+/* Pulsanti nella sidebar */
+section[data-testid="stSidebar"] div.stButton > button {
+    background-color: var(--gz-pink) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 8px !important;
+    font-weight: 700 !important;
+}
+section[data-testid="stSidebar"] div.stButton > button:hover {
+    background-color: #C2185B !important;
 }
 
 /* Banner intestazione stile Gazzetta/Fantacalcio */
@@ -462,43 +542,20 @@ details {
     }
 }
 
-/* Mascotte sparse sullo sfondo (Carpa, Pollastro, Cinghiale, Prosciutti, Salsicce, Capocolli, Rose, Gattini) */
-.fc-bg-stickers {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 0;
-    overflow: hidden;
-}
-.fc-sticker {
-    position: fixed;
-    font-size: 2.3rem;
-    opacity: 0.16;
-    user-select: none;
-    filter: drop-shadow(0 2px 4px rgba(15, 35, 66, 0.12));
-    animation: fcFloat 9s ease-in-out infinite;
-}
-@keyframes fcFloat {
-    0%, 100% { transform: translateY(0px) rotate(var(--rot, 0deg)); }
-    50% { transform: translateY(-8px) rotate(calc(var(--rot, 0deg) + 6deg)); }
-}
+/* Striscia mascotte ufficiale sotto al titolo */
 .fc-mascot-strip {
-    background: linear-gradient(90deg, #FFF5F8 0%, #FFFFFF 50%, #F0FDF4 100%);
+    background: #FFFFFF;
     border: 1px dashed #F48FB1;
     border-radius: 10px;
     padding: 6px 12px;
     text-align: center;
-    font-size: 1.15rem;
+    font-size: 1.18rem;
     letter-spacing: 0.35rem;
     margin-top: -10px;
     margin-bottom: 14px;
-    box-shadow: 0 2px 6px rgba(15, 35, 66, 0.04);
+    box-shadow: 0 2px 6px rgba(15, 35, 66, 0.05);
 }
 @media (max-width: 640px) {
-    .fc-sticker {
-        font-size: 1.7rem;
-        opacity: 0.13;
-    }
     .fc-mascot-strip {
         font-size: 0.98rem;
         letter-spacing: 0.2rem;
@@ -817,7 +874,7 @@ with st.sidebar:
     st.markdown("### 3. Opzioni")
     campo_neutro = st.checkbox("Campo neutro (senza +2 casa)", value=False)
     default_six = st.checkbox("6 d'ufficio ai giocatori non trovati (Dettaglio)", value=False)
-    show_mascots = st.checkbox("🐗 Mascotte FantaCeccotti sparse", value=True)
+    show_mascots = st.checkbox("🐗 Striscia mascotte sotto al titolo", value=True)
 
 
 # Mappa nomi tra fmsReVo (PDF/screenshot) e Fantapiu3.
@@ -1085,20 +1142,6 @@ def render_summary_table_html(res) -> str:
 # ==============================================================================
 
 MASCOTS_HTML = """
-<div class="fc-bg-stickers" aria-hidden="true">
-    <div class="fc-sticker" style="top:11%; left:2%; --rot:-12deg; animation-delay:0s;">🐗</div>
-    <div class="fc-sticker" style="top:16%; right:3%; --rot:14deg; animation-delay:1.2s;">🐟</div>
-    <div class="fc-sticker" style="top:31%; left:1.5%; --rot:8deg; animation-delay:2.4s;">🍖</div>
-    <div class="fc-sticker" style="top:38%; right:2%; --rot:-10deg; animation-delay:0.8s;">🐓</div>
-    <div class="fc-sticker" style="top:52%; left:2.5%; --rot:-15deg; animation-delay:3.1s;">🌹</div>
-    <div class="fc-sticker" style="top:58%; right:2.5%; --rot:12deg; animation-delay:1.8s;">🐱</div>
-    <div class="fc-sticker" style="top:72%; left:2%; --rot:10deg; animation-delay:2.0s;">🌭</div>
-    <div class="fc-sticker" style="top:77%; right:2%; --rot:-8deg; animation-delay:0.5s;">🥩</div>
-    <div class="fc-sticker" style="top:88%; left:4%; --rot:-6deg; animation-delay:3.6s;">🐈</div>
-    <div class="fc-sticker" style="top:90%; right:4%; --rot:15deg; animation-delay:1.5s;">🥓</div>
-    <div class="fc-sticker" style="top:24%; left:48%; --rot:6deg; animation-delay:2.7s; opacity:0.09;">🎏</div>
-    <div class="fc-sticker" style="top:65%; left:49%; --rot:-9deg; animation-delay:4.0s; opacity:0.09;">🌹</div>
-</div>
 <div class="fc-mascot-strip" title="Le mascotte ufficiali della FantaCeccotti">
     🐟 🐓 🐗 🍖 🌭 🥩 🥓 🌹 🐱
 </div>
